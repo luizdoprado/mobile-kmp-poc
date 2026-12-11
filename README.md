@@ -19,9 +19,11 @@ which consume them as **versioned binaries** and can switch each feature back to
 
 The same two shared features from the published `kmp-features` artifacts, running in each native host. Click a preview to play the video.
 
-| Android: Jetpack Compose host, Navigation 3 (81 s) | iOS: SwiftUI host (122 s) |
-|---|---|
-| <a href="docs/media/android-demo.mp4"><img src="docs/media/android-demo.png" width="260" alt="Android demo"></a> | <a href="docs/media/ios-demo.mp4"><img src="docs/media/ios-demo.png" width="260" alt="iOS demo"></a> |
+Android: Jetpack Compose host, Navigation 3 (81 s) iOS: SwiftUI host (122 s)
+
+https://github.com/user-attachments/assets/42eb16f5-372f-4b9d-acee-87c1f747c875
+
+https://github.com/user-attachments/assets/2b39da13-20f9-477a-9104-faaa719d7b01 
 
 Both recordings follow the same script:
 
