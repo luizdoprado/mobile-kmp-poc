@@ -27,7 +27,10 @@ class ArchitectureCheckPlugin : Plugin<Project> {
                     val deps = mutableSetOf<String>()
                     val commonMainExternal = mutableSetOf<String>()
                     p.configurations.forEach { conf ->
+                        // Only declared dependency buckets (commonMainApi, androidMainImplementation, api, ...);
+                        // KGP adds synthetic aggregate configurations that must be ignored.
                         if (conf.name.contains("test", ignoreCase = true)) return@forEach
+                        if (DECLARED_BUCKETS.none { conf.name.endsWith(it, ignoreCase = true) }) return@forEach
                         conf.dependencies.forEach { d ->
                             if (d is ProjectDependency) deps += d.path
                             else if (conf.name.startsWith("commonMain")) commonMainExternal += "${d.group}:${d.name}"
@@ -56,6 +59,8 @@ data class ModuleInfo(
     val uiStrategy: String?,
     val hasKotlinSources: Boolean,
 )
+
+private val DECLARED_BUCKETS = listOf("api", "implementation", "compileOnly", "runtimeOnly")
 
 object ArchitectureRules {
     private fun String.isFeature() = startsWith(":features:")
