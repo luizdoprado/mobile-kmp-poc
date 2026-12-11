@@ -1,0 +1,60 @@
+# XcodeGen spec (brew install xcodegen; xcodegen generate). The generated MobilePoc.xcodeproj is committed,
+# so building does not require XcodeGen. The app has no dependency on kmp-features sources: it consumes
+# the KmpFeatures Swift package (binary XCFramework + feature Swift UI targets) from ../artifacts/spm.
+name: MobilePoc
+options:
+  bundleIdPrefix: com.example.mobilepoc
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+packages:
+  KmpFeatures:
+    path: ../artifacts/spm/KmpFeatures
+configFiles:
+  Debug: Config/App.xcconfig
+  Release: Config/App.xcconfig
+targets:
+  MobilePoc:
+    type: application
+    platform: iOS
+    sources: [MobilePoc]
+    info:
+      path: MobilePoc/Info.plist
+      properties:
+        CFBundleDisplayName: KMP POC
+        UILaunchScreen: {}
+        CADisableMinimumFrameDurationOnPhone: true   # required by Compose Multiplatform on iOS
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.mobilepoc
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(KMP_FEATURE_CONDITIONS)"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        DEAD_CODE_STRIPPING: YES
+    dependencies:
+      - package: KmpFeatures
+        product: KmpFeaturesSupport
+      - package: KmpFeatures
+        product: CharactersFeatureUI
+      - package: KmpFeatures
+        product: EpisodesFeatureUI
+  MobilePocTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [MobilePocTests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(KMP_FEATURE_CONDITIONS)"
+        SWIFT_VERSION: "5.0"
+    dependencies:
+      - target: MobilePoc
+schemes:
+  MobilePoc:
+    build:
+      targets:
+        MobilePoc: all
+        MobilePocTests: [test]
+    test:
+      targets: [MobilePocTests]
