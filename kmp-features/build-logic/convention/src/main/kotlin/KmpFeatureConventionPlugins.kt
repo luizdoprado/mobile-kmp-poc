@@ -36,7 +36,6 @@ class KmpFeatureCmpUiConventionPlugin : Plugin<Project> {
         kotlinMultiplatform.sourceSets.getByName("commonMain").dependencies {
             implementation(project(":core:design-system"))
             implementation(libs.lib("lifecycle-viewmodel-compose"))
-            implementation(libs.lib("compose-ui-backhandler"))
         }
     }
 }
