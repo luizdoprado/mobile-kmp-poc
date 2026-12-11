@@ -17,13 +17,18 @@ which consume them as **versioned binaries** and can switch each feature back to
 
 ## Demo
 
-The same two shared features from the published `kmp-features` artifacts, running in each native host. Click a preview to play the video.
+The same two shared features from the published `kmp-features` artifacts, running in each native host.
 
-Android: Jetpack Compose host, Navigation 3 (81 s) iOS: SwiftUI host (122 s)
-
-https://github.com/user-attachments/assets/42eb16f5-372f-4b9d-acee-87c1f747c875
-
-https://github.com/user-attachments/assets/2b39da13-20f9-477a-9104-faaa719d7b01 
+<table>
+  <tr>
+    <th>Android: Jetpack Compose host, Navigation 3 (81 s)</th>
+    <th>iOS: SwiftUI host (122 s)</th>
+  </tr>
+  <tr>
+    <td><video src="https://github.com/user-attachments/assets/42eb16f5-372f-4b9d-acee-87c1f747c875" width="300" controls muted></video></td>
+    <td><video src="https://github.com/user-attachments/assets/2b39da13-20f9-477a-9104-faaa719d7b01" width="300" controls muted></video></td>
+  </tr>
+</table>
 
 Both recordings follow the same script:
 
@@ -39,7 +44,7 @@ Both recordings follow the same script:
 
 Recorded on the Android emulator (Pixel 7 Pro AVD) and the iOS Simulator (iPhone 17 Pro, iOS 26.4) with `adb shell screenrecord` and `xcrun simctl io recordVideo`.
 
-> On GitHub, a video stored in the repository can't play inline in the README, so the previews link to the files. To get an inline player, drag the `.mp4` files into the README editor on github.com: GitHub uploads them and inserts a player URL.
+The original files are also in [docs/media/](docs/media/).
 
 ## Structure
 
