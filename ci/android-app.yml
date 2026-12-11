@@ -1,0 +1,16 @@
+# PROPOSED — not executed. Lives in the android-app repository.
+name: android-app
+on: [pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-latest       # hosts consume binaries: no macOS / Kotlin/Native needed
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :app:assembleDebug :app:testDebugUnitTest
+        env: { MAVEN_USER: "${{ secrets.MAVEN_USER }}", MAVEN_PASSWORD: "${{ secrets.MAVEN_PASSWORD }}" }
+      - name: UI smoke tests on emulator (optional)
+        uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 35, script: ./gradlew :app:connectedDebugAndroidTest }

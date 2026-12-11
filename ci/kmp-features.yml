@@ -1,0 +1,37 @@
+# PROPOSED — not executed. Lives in the kmp-features repository.
+name: kmp-features
+on:
+  pull_request:
+  push:
+    tags: ["v*"]
+jobs:
+  check:
+    runs-on: macos-15            # iOS targets need macOS
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Shared tests (Android host + iOS simulator) and architecture rules
+        run: ./gradlew check
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: check
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Publish Android artifacts
+        run: ./gradlew publishAllPublicationsToCompanyRepository -Pkmp.version=${GITHUB_REF_NAME#v}
+        env: { MAVEN_USER: "${{ secrets.MAVEN_USER }}", MAVEN_PASSWORD: "${{ secrets.MAVEN_PASSWORD }}" }
+      - name: Build XCFramework + Swift package (release, default feature set)
+        run: ../scripts/build-xcframework.sh release
+      - name: Verify Swift package compiles
+        run: cd ../artifacts/spm/KmpFeatures && xcodebuild -scheme KmpFeatures-Package -destination 'generic/platform=iOS Simulator' build
+      - name: Upload zip and tag kmp-features-spm
+        run: |
+          # upload artifacts/spm-release/KmpFeatures-<v>.xcframework.zip to the artifact store,
+          # commit Package.swift (url + checksum) + Swift sources to kmp-features-spm and tag <v>
+          echo "proposed"

@@ -1,52 +1,214 @@
 # mobile-kmp-poc — Incremental Kotlin Multiplatform adoption in existing native apps
 
-> **Status: Phase One (architecture analysis), revision 2 — awaiting review.** No implementation code exists yet.
-> This README will be completed in Phase Two with prerequisites, build, publish, consume and integration instructions.
+A proof of concept showing how an **independent, feature-modular Kotlin Multiplatform project** (`kmp-features`)
+can deliver complete features to two **independent native apps** (`android-app` in Jetpack Compose, `ios-app` in SwiftUI),
+which consume them as **versioned binaries** and can switch each feature back to its legacy native implementation with a toggle.
 
-## What this POC validates
+* Every feature follows **MVI** (`:core:mvi`).
+* UI technology is chosen **per feature** (ADR-0011):
+  * **Characters**: one **Compose Multiplatform** UI for both platforms.
+  * **Episodes**: shared MVI logic with **native UIs** (Jetpack Compose on Android, SwiftUI on iOS), both owned by the feature inside `kmp-features`.
+* Hosts integrate both kinds of feature the same way: a `@Composable XxxFeature(...)` on Android and a SwiftUI `XxxFeatureView(...)` on iOS.
 
-An **independent, feature-modular Kotlin Multiplatform project** (`kmp-features`) that ships complete features to two **independent native apps**. Every feature follows **MVI**, and its UI is chosen per feature:
+> What was actually built, executed and measured, and what is only proposed, is listed in
+> [docs/05-validation-report.md](docs/05-validation-report.md).
 
-* **CMP UI**: one Compose Multiplatform UI for both platforms (POC: **Characters**).
-* **Native UI**: shared MVI logic, with a Jetpack Compose UI on Android and a SwiftUI UI on iOS, both owned by the feature inside `kmp-features` (POC: **Episodes**).
+---
 
-The host apps:
-
-* `android-app`: Kotlin, Jetpack Compose, Material 3. All host screens are native Compose.
-* `ios-app`: Swift, SwiftUI. All host screens are native SwiftUI.
-
-Hosts consume features as **versioned binaries** (Maven artifacts / an XCFramework via SPM). They stay in control of navigation and can switch any shared feature back to its legacy native implementation with a host-owned feature toggle.
-
-## Planned structure
+## Structure
 
 ```
 mobile-kmp-poc/
-├── android-app/      native Android host (independent Gradle build)
-├── ios-app/          native iOS host (independent Xcode project)
-├── kmp-features/     independent KMP build: core/*, features/{characters,episodes}, distribution/*
-├── artifacts/        simulated Maven + SPM repositories
-├── scripts/          build / publish scripts
-├── docs/             architecture analysis, diagrams, risks, ADRs, plan
-└── README.md
+├── kmp-features/                 independent Gradle build (Kotlin 2.5.0, CMP 1.13.0, AGP 9.5.3, Gradle 9.9.3)
+│   ├── build-logic/              convention plugins: kmp.library, kmp.compose, kmp.feature.cmp-ui,
+│   │                             kmp.feature.native-ui, kmp.publishing, kmp.architecture-check
+│   ├── core/
+│   │   ├── mvi/                  Store, BaseStore (Intent → process → Mutation → reduce → State, Effects), StoreHolder
+│   │   ├── network/              Ktor client factory, safeApiCall/DataError, paging envelope
+│   │   ├── analytics/            AnalyticsTracker, AnalyticsEvent, KmpLogger (host contracts)
+│   │   ├── design-tokens/        KmpThemeConfig (pure Kotlin, host-provided theme)
+│   │   └── design-system/        CMP theme + Loading/Error/Empty views (CMP features only)
+│   ├── features/
+│   │   ├── characters/           CMP UI feature (list, search, pagination, details, images)
+│   │   └── episodes/             native UI feature: commonMain MVI + androidMain Jetpack Compose
+│   │       └── swift/            + SwiftUI (EpisodesFeatureUI Swift target)
+│   └── distribution/
+│       ├── ios-framework/        configurable umbrella static XCFramework "KmpFeatures"
+│       ├── ios-spm/              shared Swift support target (theme → SwiftUI)
+│       └── bom/                  Android BOM
+├── android-app/                  independent Gradle build, native Compose host
+├── ios-app/                      independent Xcode project (XcodeGen spec + generated .xcodeproj), SwiftUI host
+├── scripts/                      publish / build / measure scripts
+├── artifacts/                    (generated, git-ignored) simulated Maven repo + Swift package
+├── ci/                           PROPOSED GitHub Actions workflows (not executed)
+└── docs/                         architecture analysis, diagrams, risks, ADRs, plan, validation report
 ```
 
-## Documentation
+Each of `kmp-features`, `android-app` and `ios-app` has its own build, wrapper and ignore files, so each could move to its own repository unchanged. The hosts reference `kmp-features` only through `artifacts/` (or the optional local-source mode).
 
-| Document | Contents |
+## Prerequisites
+
+| Tool | Version used |
 |---|---|
-| [docs/01-architecture-analysis.md](docs/01-architecture-analysis.md) | Environment, versions, adoption strategies, MVI, UI strategy per feature (CMP vs native), public contracts, modularization, distribution, versioning, testing |
-| [docs/02-architecture-diagrams.md](docs/02-architecture-diagrams.md) | Mermaid diagrams (dev time + production time) |
-| [docs/03-risks-and-limitations.md](docs/03-risks-and-limitations.md) | Risks with mitigations |
-| [docs/adr/](docs/adr/README.md) | ADR-0001 … ADR-0011 |
-| [docs/04-implementation-plan.md](docs/04-implementation-plan.md) | Phase Two milestones, scenario matrix, tests, scripts, CI proposal |
+| macOS (Apple Silicon) | 26.7 |
+| JDK | 17+ (21 used; Gradle toolchains use 17) |
+| Android SDK | platform 37.2 (`compileSdk 37.2`); set `sdk.dir` in `local.properties` |
+| Xcode | 27.2 (iOS 17+ deployment target) |
+| XcodeGen | only to regenerate `ios-app/MobilePoc.xcodeproj` (`brew install xcodegen`) |
 
-## Key decisions (summary)
+No global Gradle installation is needed: every Gradle project has its own wrapper.
+
+## Quick start (artifact workflow)
+
+```bash
+scripts/publish-android.sh
+```
+
+```bash
+scripts/build-xcframework.sh release
+```
+
+```bash
+cd android-app && ./gradlew :app:installDebug
+```
+
+```bash
+cd ios-app && xcodebuild -project MobilePoc.xcodeproj -scheme MobilePoc -destination 'platform=iOS Simulator,name=iPhone 17 Pro' build
+```
+
+1. `publish-android.sh` runs `check` (all shared tests on the Android host and the iOS simulator, plus `architectureCheck`) and publishes every module and the BOM to `artifacts/maven`.
+2. `build-xcframework.sh release` builds `KmpFeatures.xcframework` and generates the Swift package at `artifacts/spm/KmpFeatures`, along with `KmpFeatures.xcconfig`, a release zip and its checksum.
+3. Both hosts then build **without** the KMP sources: they only read `artifacts/`.
+
+## Library publication & consumption
+
+### Android (ADR-0006)
+
+Every module is its own Maven artifact (`com.example.kmp:feature-characters`, `feature-episodes`, `core-*`) with Gradle module metadata, plus a BOM:
+
+```kotlin
+// android-app/app/build.gradle.kts
+implementation(platform("com.example.kmp:kmp-features-bom:1.0.0"))
+implementation("com.example.kmp:feature-characters")
+implementation("com.example.kmp:feature-episodes")
+```
+
+* Versions are pinned in `android-app/gradle/libs.versions.toml` (`kmp-features = "1.0.0"`). Upgrade by bumping it; roll back by reverting it.
+* Per-feature versions: `-Pkmp.version.feature-episodes=1.1.0` when publishing.
+* A host adopts a feature by adding its artifact. Dropping a feature means removing that line and its route.
+
+### iOS (ADR-0007)
+
+One **umbrella static XCFramework** (`KmpFeatures`) contains a single Kotlin runtime and the features selected at build time:
+
+```bash
+scripts/build-xcframework.sh release characters,episodes
+```
+
+```bash
+scripts/build-xcframework.sh release characters
+```
+
+The first command builds both features. The second builds a framework where "iOS consumes only Characters".
+
+The generated Swift package always exposes the same products (`KmpFeaturesSupport`, `CharactersFeatureUI`, `EpisodesFeatureUI`). A product for a feature that isn't linked is an empty placeholder, and the generated `KmpFeatures.xcconfig` defines `KMP_FEATURE_<NAME>` flags. The iOS host guards feature code with `#if KMP_FEATURE_EPISODES` and falls back to its legacy screens, so the Xcode project never changes.
+
+Production (proposed): `artifacts/spm-release/` contains the zip, its checksum and the `binaryTarget(url:checksum:)` to publish from a dedicated `kmp-features-spm` repository tagged with the version.
+
+## Local development workflow
+
+| Platform | How |
+|---|---|
+| Android | Put `kmp.useLocalSources=true` in `android-app/local.properties`. The host then includes `../kmp-features` as a **composite build** and substitutes the artifacts with the source projects, so a Kotlin edit shows up on the next Run. |
+| iOS | Run `scripts/ios-dev-framework.sh`. It builds a **debug, simulator-only** framework into the same local Swift package the app already references. Then Run in Xcode. |
+
+The host source code is the same in both modes.
+
+## Feature integration (host side)
+
+```kotlin
+// Android: a NavHost destination owned by the host
+CharactersFeature(
+    config = CharactersFeatureConfig(strings = CharactersStrings.PortugueseBR),
+    dependencies = CharactersFeatureDependencies(analytics, theme, logger),
+    onEvent = { event ->
+        when (event) {
+            CharactersFeatureEvent.Close -> nav.popBackStack()
+            is CharactersFeatureEvent.OpenEpisode -> nav.navigate(FeatureRouter.episodes(flags, event.episodeId))
+            is CharactersFeatureEvent.OpenNativeShare -> nav.navigate(Routes.share(event.characterId, event.characterName))
+            else -> Unit
+        }
+    },
+)
+```
+
+```swift
+// iOS: a destination of the host's NavigationStack
+EpisodesFeatureView(config: config, dependencies: dependencies) { event in
+    switch event {
+    case is EpisodesFeatureEventClose: router.pop()
+    case let e as EpisodesFeatureEventOpenCharacter: router.push(.legacyCharacter(Int(e.characterId)))
+    default: break
+    }
+}
+```
+
+The host provides config, analytics and logger, theme tokens and strings. It handles every navigation outside the feature, including cross-feature links, which always go through the host. It never sees repositories, use cases, Stores or the `HttpClient`.
+
+## Feature toggles & migration scenarios
+
+Each host owns its flags. They are toggled at runtime in the native **Settings** screen, and the routing seam lives in `FeatureRouter` on both platforms.
+
+| Scenario | How |
+|---|---|
+| Android uses shared Characters while iOS stays native | Android: Characters toggle on. iOS: Characters toggle off |
+| Both platforms use shared Characters | Characters toggle on in both apps |
+| Android uses Characters and Episodes | Both toggles on in the Android app |
+| iOS uses only Characters | `scripts/build-xcframework.sh release characters`: Episodes isn't linked, so iOS falls back to its legacy native Episodes at compile time |
+| One shared feature disabled, others unaffected | Characters toggle off, Episodes toggle on (covered by unit tests in both hosts) |
+
+## Tests
+
+| Where | What | Runs on |
+|---|---|---|
+| `kmp-features/core/*/src/commonTest` | MVI base store (reduce, effects, `launchLatest`, close/cancellation, observe), `safeApiCall` error mapping, theme tokens, analytics | Android host (JVM) **and** iOS simulator |
+| `features/characters/src/commonTest` | DTO serialization (real API JSON), repository with Ktor `MockEngine`, list/detail Stores: load, pagination, debounced search, empty, error → retry, effects, analytics; public contract | both |
+| `features/episodes/src/commonTest` | serialization, repository, Stores, contract | both |
+| `features/episodes/src/iosTest` | Swift bridge: state/navigation/host events, close stops updates, session lifecycle | iOS simulator only |
+| `architectureCheck` | feature↛feature, core↛feature, design-system↛network, no sources in distribution, MVI mandatory, native-UI features without Compose MP | Gradle |
+| `android-app/app/src/test` | toggle routing, per-feature independence, legacy JSON | JVM |
+| `ios-app/MobilePocTests` | toggle routing, fallback when not linked, manifest ↔ compilation flags, CMP entry point creates a VC, Episodes bridge delivers state on the main thread | iOS simulator |
+
+Run them with:
+
+```bash
+cd kmp-features && ./gradlew check
+```
+
+```bash
+cd android-app && ./gradlew :app:testDebugUnitTest
+```
+
+```bash
+cd ios-app && xcodebuild -project MobilePoc.xcodeproj -scheme MobilePoc -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test
+```
+
+## Architectural decisions
+
+The analysis is in [docs/01-architecture-analysis.md](docs/01-architecture-analysis.md), the diagrams in [docs/02-architecture-diagrams.md](docs/02-architecture-diagrams.md), the risks in [docs/03-risks-and-limitations.md](docs/03-risks-and-limitations.md) and the ADRs in [docs/adr/](docs/adr/README.md):
 
 1. Independent KMP project as the feature provider (ADR-0001).
-2. One Gradle module per feature. Core modules limited to `mvi`, `network`, `design-tokens`, `design-system` (CMP) and `analytics`. No feature↔feature dependencies, enforced by a Gradle `architectureCheck` (ADR-0002, ADR-0009).
-3. MVI is mandatory (`:core:mvi`, ADR-0010). UI strategy is chosen per feature (CMP or native Jetpack Compose + SwiftUI), always owned by the feature, with an identical host contract (ADR-0011, supersedes ADR-0003).
-4. Minimal public contract per feature: config + dependencies + sealed events + one entry point per platform (ADR-0004).
-5. Manual constructor DI, no DI framework leaking to hosts (ADR-0005).
-6. Android: one Maven artifact per feature + BOM, composite build for local dev (ADR-0006).
-7. iOS: one **configurable umbrella** static XCFramework distributed via an SPM binary target. Not one framework per feature, because of duplicated Kotlin/Compose runtimes and incompatible types (ADR-0007).
-8. SemVer + ABI validation + runtime-toggle / version-pin rollback (ADR-0008).
+2. One Gradle module per feature, minimal core modules, rules enforced by `architectureCheck` (ADR-0002, ADR-0009).
+3. MVI is mandatory (ADR-0010). The UI is CMP or native per feature, owned by the feature, with the same host contract (ADR-0011).
+4. Minimal public contract per feature (ADR-0004). Manual DI (ADR-0005).
+5. Android: per-feature Maven artifacts + BOM (ADR-0006). iOS: configurable umbrella XCFramework via SPM (ADR-0007).
+6. SemVer, ABI discipline, rollback through toggles and version pins (ADR-0008).
+
+## Known limitations
+
+* The artifact repositories are local simulations: a file-based Maven repo and a path-based Swift package. Remote publication is proposed only (`ci/`).
+* The shared Characters feature has no deep link to a specific character. `OpenCharacter` from Episodes opens the host's native detail screen instead (a host decision).
+* There is no offline cache. Feature flags are local (no remote config).
+* There is no automated binary-compatibility (ABI dump) validation yet; it is a documented follow-up (ADR-0008).
+* Compose Multiplatform resources are not used. Strings and theme come through the contracts (risk R-12).
+* The size of the iOS umbrella is significant. See the measurements in the validation report.

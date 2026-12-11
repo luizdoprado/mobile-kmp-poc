@@ -1,0 +1,10 @@
+# PROPOSED — not executed. Lives in the ios-app repository; the KmpFeatures package comes from
+# the kmp-features-spm repository at a pinned version (no KMP sources, no Gradle).
+name: ios-app
+on: [pull_request]
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -project MobilePoc.xcodeproj -scheme MobilePoc -destination 'platform=iOS Simulator,name=iPhone 16' test
