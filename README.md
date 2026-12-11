@@ -15,6 +15,30 @@ which consume them as **versioned binaries** and can switch each feature back to
 
 ---
 
+## Demo
+
+The same two shared features from the published `kmp-features` artifacts, running in each native host. Click a preview to play the video.
+
+| Android: Jetpack Compose host, Navigation 3 (81 s) | iOS: SwiftUI host (122 s) |
+|---|---|
+| <a href="docs/media/android-demo.mp4"><img src="docs/media/android-demo.png" width="260" alt="Android demo"></a> | <a href="docs/media/ios-demo.mp4"><img src="docs/media/ios-demo.png" width="260" alt="iOS demo"></a> |
+
+Both recordings follow the same script:
+
+1. **Native Home** → shared **Characters** (Compose Multiplatform UI): images, pagination and a debounced search for "smith".
+2. **Character detail** → **Share**. The feature emits `OpenNativeShare` and the host opens its **native** Share screen. Going back returns to the feature's detail screen with its state kept.
+3. **Episode chip** → the feature emits `OpenEpisode` and the host routes to the shared **Episodes** feature at that episode. Episodes uses native UI: Jetpack Compose on Android, SwiftUI on iOS.
+4. **Character in an episode** → the feature emits `OpenCharacter` and the host opens its own **legacy native** character screen.
+5. **Native Settings**:
+   - Turning off *Shared Characters* makes Home route to the legacy native list, while Episodes stays shared.
+   - *Dark theme* and *Português* are passed to the shared feature, which shows "Episódios" and "personagens" in the dark theme.
+   - Android also switches the accent to orange.
+6. **Native Profile** lists the analytics events the shared features forwarded to the host.
+
+Recorded on the Android emulator (Pixel 7 Pro AVD) and the iOS Simulator (iPhone 17 Pro, iOS 26.4) with `adb shell screenrecord` and `xcrun simctl io recordVideo`.
+
+> On GitHub, a video stored in the repository can't play inline in the README, so the previews link to the files. To get an inline player, drag the `.mp4` files into the README editor on github.com: GitHub uploads them and inserts a player URL.
+
 ## Structure
 
 ```
