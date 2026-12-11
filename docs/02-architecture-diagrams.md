@@ -235,7 +235,7 @@ sequenceDiagram
   participant U as User
   participant H as Home (native Compose)
   participant FF as FeatureFlags (host)
-  participant NAV as Host NavHost
+  participant NAV as Host NavDisplay (Navigation 3)
   participant F as CharactersFeature (shared)
   participant N as Native screen (host)
 
@@ -317,7 +317,7 @@ flowchart LR
     CFG["Config<br/>(baseUrl, initialQuery, strings)"]
     THEME["Theme mapper<br/>Material/Assets → KmpThemeConfig"]
     ANA["Analytics impl<br/>(implements AnalyticsTracker)"]
-    ROUTER["Navigation owner<br/>(NavHost / NavigationStack)"]
+    ROUTER["Navigation owner<br/>(Navigation 3 NavDisplay / NavigationStack)"]
     FLAGS["Feature flags"]
   end
   subgraph FEATURE["Shared feature (public API)"]

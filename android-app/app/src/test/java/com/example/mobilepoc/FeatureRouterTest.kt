@@ -2,7 +2,7 @@ package com.example.mobilepoc
 
 import com.example.mobilepoc.host.FeatureFlags
 import com.example.mobilepoc.host.FeatureRouter
-import com.example.mobilepoc.host.Routes
+import com.example.mobilepoc.host.Route
 import com.example.mobilepoc.legacy.LegacyApi
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -12,23 +12,33 @@ import org.junit.Test
 class FeatureRouterTest {
     @Test
     fun charactersRouteFollowsFlag() {
-        assertEquals(Routes.SHARED_CHARACTERS, FeatureRouter.characters(FeatureFlags(sharedCharacters = true)))
-        assertEquals(Routes.LEGACY_CHARACTERS, FeatureRouter.characters(FeatureFlags(sharedCharacters = false)))
+        assertEquals(Route.SharedCharacters, FeatureRouter.characters(FeatureFlags(sharedCharacters = true)))
+        assertEquals(Route.LegacyCharacters, FeatureRouter.characters(FeatureFlags(sharedCharacters = false)))
     }
 
     @Test
     fun episodesRouteIsIndependentFromCharacters() {
         val flags = FeatureFlags(sharedCharacters = false, sharedEpisodes = true)
-        assertEquals(Routes.LEGACY_CHARACTERS, FeatureRouter.characters(flags))
-        assertEquals("shared/episodes?episodeId=0", FeatureRouter.episodes(flags))
-        assertEquals("shared/episodes?episodeId=28", FeatureRouter.episodes(flags, 28))
+        assertEquals(Route.LegacyCharacters, FeatureRouter.characters(flags))
+        assertEquals(Route.SharedEpisodes(0), FeatureRouter.episodes(flags))
+        assertEquals(Route.SharedEpisodes(28), FeatureRouter.episodes(flags, 28))
     }
 
     @Test
     fun disabledSharedEpisodesFallsBackToLegacy() {
         val flags = FeatureFlags(sharedEpisodes = false)
-        assertEquals(Routes.LEGACY_EPISODES, FeatureRouter.episodes(flags))
-        assertEquals("legacy/episode/28", FeatureRouter.episodes(flags, 28))
+        assertEquals(Route.LegacyEpisodes, FeatureRouter.episodes(flags))
+        assertEquals(Route.LegacyEpisode(28), FeatureRouter.episodes(flags, 28))
+    }
+
+    @Test
+    fun routesAreSerializableForBackStackRestoration() {
+        val json = Json
+        val routes: List<Route> = listOf(Route.Home, Route.SharedEpisodes(28), Route.Share(1, "Rick Sanchez"))
+        routes.forEach { route ->
+            val encoded = json.encodeToString(Route.serializer(), route)
+            assertEquals(route, json.decodeFromString(Route.serializer(), encoded))
+        }
     }
 
     @Test

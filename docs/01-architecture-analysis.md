@@ -138,8 +138,8 @@ The host apps own **all of their own screens, written natively**:
 | **Legacy Characters list** (pre-migration implementation, toggle fallback) | native, platform networking | native, `URLSession` + `Codable` |
 | **Legacy Episodes list** (toggle fallback) | native | native |
 | Native "share" screen opened by a shared-feature event | native | native |
-| **Characters** feature (from kmp-features) | CMP in a `NavHost` destination | CMP via `CharactersFeatureView` (SPM) in the `NavigationStack` |
-| **Episodes** feature (from kmp-features) | Feature's Jetpack Compose via `EpisodesFeature(...)` in the `NavHost` | Feature's SwiftUI via `EpisodesFeatureView` (SPM) in the `NavigationStack` |
+| **Characters** feature (from kmp-features) | CMP in a Navigation 3 entry (`NavDisplay`) | CMP via `CharactersFeatureView` (SPM) in the `NavigationStack` |
+| **Episodes** feature (from kmp-features) | Feature's Jetpack Compose via `EpisodesFeature(...)` in a Navigation 3 entry | Feature's SwiftUI via `EpisodesFeatureView` (SPM) in the `NavigationStack` |
 
 ---
 
@@ -195,7 +195,7 @@ The iOS host always integrates **SwiftUI views** (whether the feature is CMP or 
 
 | Topic | Decision |
 |---|---|
-| **Android entry point** | `@Composable XxxFeature(...)` as a destination in the host's `NavHost`. Characters: CMP code in `commonMain`. Episodes: Jetpack Compose code in `androidMain`. The host can't tell the difference. |
+| **Android entry point** | `@Composable XxxFeature(...)` as a entry in the host's Navigation 3 `NavDisplay`. Characters: CMP code in `commonMain`. Episodes: Jetpack Compose code in `androidMain`. The host can't tell the difference. |
 | **iOS entry point** | A SwiftUI `XxxFeatureView` from the feature's Swift package. Characters: wraps `CharactersViewController` (`ComposeUIViewController`). Episodes: native SwiftUI screens with internal navigation in a nested `NavigationStack`/`navigationDestination` inside the host's stack. |
 | **Presentation** | MVI on `:core:mvi` (§2.1). Immutable State, pure Reducer, one-off Effects. Effects addressed to the host become `XxxFeatureEvent` through `onEvent`. |
 | **Configuration** | Immutable classes with defaults + a no-arg constructor (the ObjC export doesn't carry default arguments). Compatible evolution: only add parameters with defaults. |

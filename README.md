@@ -36,7 +36,7 @@ mobile-kmp-poc/
 │       ├── ios-framework/        configurable umbrella static XCFramework "KmpFeatures"
 │       ├── ios-spm/              shared Swift support target (theme → SwiftUI)
 │       └── bom/                  Android BOM
-├── android-app/                  independent Gradle build, native Compose host
+├── android-app/                  independent Gradle build, native Compose host (Navigation 3)
 ├── ios-app/                      independent Xcode project (XcodeGen spec + generated .xcodeproj), SwiftUI host
 ├── scripts/                      publish / build / measure scripts
 ├── artifacts/                    (generated, git-ignored) simulated Maven repo + Swift package
@@ -127,15 +127,15 @@ The host source code is the same in both modes.
 ## Feature integration (host side)
 
 ```kotlin
-// Android: a NavHost destination owned by the host
+// Android: a Navigation 3 entry; the host owns the back stack (a list of @Serializable NavKeys)
 CharactersFeature(
     config = CharactersFeatureConfig(strings = CharactersStrings.PortugueseBR),
     dependencies = CharactersFeatureDependencies(analytics, theme, logger),
     onEvent = { event ->
         when (event) {
-            CharactersFeatureEvent.Close -> nav.popBackStack()
-            is CharactersFeatureEvent.OpenEpisode -> nav.navigate(FeatureRouter.episodes(flags, event.episodeId))
-            is CharactersFeatureEvent.OpenNativeShare -> nav.navigate(Routes.share(event.characterId, event.characterName))
+            CharactersFeatureEvent.Close -> backStack.removeLastOrNull()
+            is CharactersFeatureEvent.OpenEpisode -> backStack.add(FeatureRouter.episodes(flags, event.episodeId))
+            is CharactersFeatureEvent.OpenNativeShare -> backStack.add(Route.Share(event.characterId, event.characterName))
             else -> Unit
         }
     },
@@ -152,6 +152,8 @@ EpisodesFeatureView(config: config, dependencies: dependencies) { event in
     }
 }
 ```
+
+On Android the host uses **Navigation 3** (`NavDisplay` + `rememberNavBackStack`). Each entry gets its own ViewModelStore (`rememberViewModelStoreNavEntryDecorator`), so a shared feature's scope (HttpClient, Stores) is created when its entry is pushed and cleared when the host pops it. The feature's internal back handling takes precedence over the host's while it has screens to pop.
 
 The host provides config, analytics and logger, theme tokens and strings. It handles every navigation outside the feature, including cross-feature links, which always go through the host. It never sees repositories, use cases, Stores or the `HttpClient`.
 

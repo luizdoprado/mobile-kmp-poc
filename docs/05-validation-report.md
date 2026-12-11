@@ -98,6 +98,18 @@ The `kmp-features/` directory was renamed so that neither host could see the KMP
 | iOS consumes only Characters | Characters-only umbrella, unchanged app, automatic legacy fallback | ✅ |
 | One shared feature disabled, others unaffected | Android: Characters off / Episodes on, on the emulator; unit tests in both hosts | ✅ |
 
+### 1.8 Android host on Navigation 3
+
+The host's navigation moved from navigation-compose to Navigation 3: `navigation3` 1.2.2 and `lifecycle-viewmodel-navigation3` 2.11.1. The shared features were not changed. Executed on the emulator:
+
+| Check | Result |
+|---|---|
+| `:app:assembleDebug :app:testDebugUnitTest` (5 tests, including the round-trip serialization of the `Route` keys) | ✅ |
+| System back: Share → feature detail → feature list (the feature's own back handler wins) → host Home | ✅ |
+| Popping a shared feature clears its entry-scoped ViewModel (the feature logged `feature scope cleared`) | ✅ |
+| Back stack survives a configuration change (rotation while on the shared Episodes detail) | ✅ |
+| Process-death restoration | ⚠️ not executed (the keys are `@Serializable` and round-trip in the unit test) |
+
 ## 2. Proposed only (not executed)
 
 * **CI/CD** (`ci/*.yml`, GitHub Actions): never run. The commands they call were run locally (see above).

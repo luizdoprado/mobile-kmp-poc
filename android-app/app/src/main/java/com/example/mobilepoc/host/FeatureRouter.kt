@@ -1,20 +1,33 @@
 package com.example.mobilepoc.host
 
-/** Host navigation routes. Shared features are just destinations owned by the host NavHost. */
-object Routes {
-    const val HOME = "home"
-    const val SETTINGS = "settings"
-    const val PROFILE = "profile"
-    const val SHARED_CHARACTERS = "shared/characters"
-    const val SHARED_EPISODES = "shared/episodes?episodeId={episodeId}"
-    const val LEGACY_CHARACTERS = "legacy/characters"
-    const val LEGACY_CHARACTER = "legacy/character/{id}"
-    const val LEGACY_EPISODES = "legacy/episodes"
-    const val LEGACY_EPISODE = "legacy/episode/{id}"
-    const val SHARE = "share/{id}?name={name}"
+import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
 
-    fun share(id: Int, name: String) = "share/$id?name=${android.net.Uri.encode(name)}"
-    fun legacyCharacter(id: Int) = "legacy/character/$id"
+/**
+ * Host navigation keys (Navigation 3). The back stack is a plain list of these keys owned by the host;
+ * shared features are just entries in it. Keys are @Serializable so the back stack survives
+ * configuration changes and process death.
+ */
+@Serializable
+sealed interface Route : NavKey {
+    @Serializable data object Home : Route
+    @Serializable data object Settings : Route
+    @Serializable data object Profile : Route
+
+    /** Shared KMP feature (Compose Multiplatform UI). */
+    @Serializable data object SharedCharacters : Route
+
+    /** Shared KMP feature (native Jetpack Compose UI); 0 = open on the list. */
+    @Serializable data class SharedEpisodes(val episodeId: Int = 0) : Route
+
+    // Legacy native implementations (rollback targets).
+    @Serializable data object LegacyCharacters : Route
+    @Serializable data class LegacyCharacter(val id: Int) : Route
+    @Serializable data object LegacyEpisodes : Route
+    @Serializable data class LegacyEpisode(val id: Int) : Route
+
+    /** Native screen opened through a host callback from a shared feature. */
+    @Serializable data class Share(val characterId: Int, val name: String) : Route
 }
 
 /**
@@ -23,12 +36,12 @@ object Routes {
  * without touching the shared feature internals.
  */
 object FeatureRouter {
-    fun characters(flags: FeatureFlags): String =
-        if (flags.sharedCharacters) Routes.SHARED_CHARACTERS else Routes.LEGACY_CHARACTERS
+    fun characters(flags: FeatureFlags): Route =
+        if (flags.sharedCharacters) Route.SharedCharacters else Route.LegacyCharacters
 
-    fun episodes(flags: FeatureFlags, episodeId: Int? = null): String = when {
-        flags.sharedEpisodes -> "shared/episodes?episodeId=${episodeId ?: 0}"
-        episodeId != null -> "legacy/episode/$episodeId"
-        else -> Routes.LEGACY_EPISODES
+    fun episodes(flags: FeatureFlags, episodeId: Int? = null): Route = when {
+        flags.sharedEpisodes -> Route.SharedEpisodes(episodeId ?: 0)
+        episodeId != null -> Route.LegacyEpisode(episodeId)
+        else -> Route.LegacyEpisodes
     }
 }

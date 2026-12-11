@@ -12,12 +12,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.navigation.NavHostController
-import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
 import com.example.kmp.characters.api.CharactersFeature
 import com.example.kmp.characters.api.CharactersFeatureConfig
 import com.example.kmp.characters.api.CharactersFeatureDependencies
@@ -32,7 +31,7 @@ import com.example.kmp.episodes.api.EpisodesStrings
 import com.example.mobilepoc.host.FeatureRouter
 import com.example.mobilepoc.host.HostLanguage
 import com.example.mobilepoc.host.HostState
-import com.example.mobilepoc.host.Routes
+import com.example.mobilepoc.host.Route
 import com.example.mobilepoc.legacy.LegacyCharacterDetailScreen
 import com.example.mobilepoc.legacy.LegacyCharactersScreen
 import com.example.mobilepoc.legacy.LegacyEpisodeDetailScreen
@@ -56,9 +55,8 @@ fun HostApp(state: HostState) {
     val accent = Color(state.accent.argb)
     val colors = if (state.darkTheme) darkColorScheme(primary = accent) else lightColorScheme(primary = accent)
     MaterialTheme(colorScheme = colors) {
-        val nav = rememberNavController()
         val theme = colors.toKmpTheme(state.darkTheme)
-        HostNavHost(nav, state, theme)
+        HostNavHost(state, theme)
     }
 }
 
@@ -76,84 +74,92 @@ private fun ColorScheme.toKmpTheme(isDark: Boolean): KmpThemeConfig {
     )
 }
 
+/**
+ * Host navigation with Navigation 3: the host owns the back stack (a list of [Route] keys) and
+ * renders it with [NavDisplay]. Shared features are entries like any native screen.
+ *
+ * Decorators:
+ *  - saveable state per entry (scroll positions, text fields survive while the entry is on the stack);
+ *  - a ViewModelStore per entry, so a shared feature's ViewModel (and its HttpClient/Stores) lives exactly
+ *    as long as its entry and is cleared when the host pops it (Close event or system back).
+ */
 @Composable
-private fun HostNavHost(nav: NavHostController, state: HostState, theme: KmpThemeConfig) {
-    NavHost(navController = nav, startDestination = Routes.HOME) {
-        composable(Routes.HOME) {
-            HomeScreen(
-                state = state,
-                onCharacters = { nav.navigate(FeatureRouter.characters(state.flags)) },
-                onEpisodes = { nav.navigate(FeatureRouter.episodes(state.flags)) },
-                onSettings = { nav.navigate(Routes.SETTINGS) },
-                onProfile = { nav.navigate(Routes.PROFILE) },
-            )
-        }
-        composable(Routes.SETTINGS) { SettingsScreen(state) { nav.popBackStack() } }
-        composable(Routes.PROFILE) { ProfileScreen(state) { nav.popBackStack() } }
+private fun HostNavHost(state: HostState, theme: KmpThemeConfig) {
+    val backStack = rememberNavBackStack(Route.Home)
+    fun push(route: Route) { backStack.add(route) }
+    fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
 
-        // ---- Shared feature: Characters (Compose Multiplatform UI) ----
-        composable(Routes.SHARED_CHARACTERS) {
-            val dependencies = remember(theme) { CharactersFeatureDependencies(state.analytics, theme, state.analytics) }
-            CharactersFeature(
-                config = CharactersFeatureConfig(
-                    strings = if (state.language == HostLanguage.PortugueseBR) CharactersStrings.PortugueseBR else CharactersStrings.English,
-                ),
-                dependencies = dependencies,
-                onEvent = { event ->
-                    when (event) {
-                        CharactersFeatureEvent.Close -> nav.popBackStack()
-                        is CharactersFeatureEvent.OpenEpisode -> nav.navigate(FeatureRouter.episodes(state.flags, event.episodeId))
-                        is CharactersFeatureEvent.OpenNativeShare -> nav.navigate(Routes.share(event.characterId, event.characterName))
-                        else -> Unit // forward compatibility: new events are MINOR changes (ADR-0008)
-                    }
-                },
-            )
-        }
+    NavDisplay(
+        backStack = backStack,
+        onBack = { pop() },
+        entryDecorators = listOf(
+            rememberSaveableStateHolderNavEntryDecorator(),
+            rememberViewModelStoreNavEntryDecorator(),
+        ),
+        entryProvider = entryProvider {
+            entry<Route.Home> {
+                HomeScreen(
+                    state = state,
+                    onCharacters = { push(FeatureRouter.characters(state.flags)) },
+                    onEpisodes = { push(FeatureRouter.episodes(state.flags)) },
+                    onSettings = { push(Route.Settings) },
+                    onProfile = { push(Route.Profile) },
+                )
+            }
+            entry<Route.Settings> { SettingsScreen(state) { pop() } }
+            entry<Route.Profile> { ProfileScreen(state) { pop() } }
 
-        // ---- Shared feature: Episodes (native Jetpack Compose UI over shared MVI) ----
-        composable(
-            Routes.SHARED_EPISODES,
-            arguments = listOf(navArgument("episodeId") { type = NavType.IntType; defaultValue = 0 }),
-        ) { entry ->
-            val episodeId = entry.arguments?.getInt("episodeId") ?: 0
-            val dependencies = remember(theme) { EpisodesFeatureDependencies(state.analytics, theme, state.analytics) }
-            EpisodesFeature(
-                config = EpisodesFeatureConfig(
-                    initialEpisodeId = episodeId,
-                    strings = if (state.language == HostLanguage.PortugueseBR) EpisodesStrings.PortugueseBR else EpisodesStrings.English,
-                ),
-                dependencies = dependencies,
-                onEvent = { event ->
-                    when (event) {
-                        EpisodesFeatureEvent.Close -> nav.popBackStack()
-                        // Host decides: the shared Characters feature has no deep link, so open the native detail.
-                        is EpisodesFeatureEvent.OpenCharacter -> nav.navigate(Routes.legacyCharacter(event.characterId))
-                        else -> Unit
-                    }
-                },
-            )
-        }
+            // ---- Shared feature: Characters (Compose Multiplatform UI) ----
+            entry<Route.SharedCharacters> {
+                val dependencies = remember(theme) { CharactersFeatureDependencies(state.analytics, theme, state.analytics) }
+                CharactersFeature(
+                    config = CharactersFeatureConfig(
+                        strings = if (state.language == HostLanguage.PortugueseBR) CharactersStrings.PortugueseBR else CharactersStrings.English,
+                    ),
+                    dependencies = dependencies,
+                    onEvent = { event ->
+                        when (event) {
+                            CharactersFeatureEvent.Close -> pop()
+                            is CharactersFeatureEvent.OpenEpisode -> push(FeatureRouter.episodes(state.flags, event.episodeId))
+                            is CharactersFeatureEvent.OpenNativeShare -> push(Route.Share(event.characterId, event.characterName))
+                            else -> Unit // forward compatibility: new events are MINOR changes (ADR-0008)
+                        }
+                    },
+                )
+            }
 
-        // ---- Legacy native implementations (rollback targets) ----
-        composable(Routes.LEGACY_CHARACTERS) {
-            LegacyCharactersScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(Routes.legacyCharacter(it)) })
-        }
-        composable(Routes.LEGACY_CHARACTER, arguments = listOf(navArgument("id") { type = NavType.IntType })) {
-            LegacyCharacterDetailScreen(it.arguments!!.getInt("id")) { nav.popBackStack() }
-        }
-        composable(Routes.LEGACY_EPISODES) {
-            LegacyEpisodesScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate("legacy/episode/$it") })
-        }
-        composable(Routes.LEGACY_EPISODE, arguments = listOf(navArgument("id") { type = NavType.IntType })) {
-            LegacyEpisodeDetailScreen(it.arguments!!.getInt("id")) { nav.popBackStack() }
-        }
+            // ---- Shared feature: Episodes (native Jetpack Compose UI over shared MVI) ----
+            entry<Route.SharedEpisodes> { key ->
+                val dependencies = remember(theme) { EpisodesFeatureDependencies(state.analytics, theme, state.analytics) }
+                EpisodesFeature(
+                    config = EpisodesFeatureConfig(
+                        initialEpisodeId = key.episodeId,
+                        strings = if (state.language == HostLanguage.PortugueseBR) EpisodesStrings.PortugueseBR else EpisodesStrings.English,
+                    ),
+                    dependencies = dependencies,
+                    onEvent = { event ->
+                        when (event) {
+                            EpisodesFeatureEvent.Close -> pop()
+                            // Host decides: the shared Characters feature has no deep link, so open the native detail.
+                            is EpisodesFeatureEvent.OpenCharacter -> push(Route.LegacyCharacter(event.characterId))
+                            else -> Unit
+                        }
+                    },
+                )
+            }
 
-        // ---- Native screen opened through a shared-feature callback ----
-        composable(
-            Routes.SHARE,
-            arguments = listOf(navArgument("id") { type = NavType.IntType }, navArgument("name") { type = NavType.StringType; defaultValue = "" }),
-        ) {
-            NativeShareScreen(it.arguments!!.getInt("id"), it.arguments!!.getString("name").orEmpty()) { nav.popBackStack() }
-        }
-    }
+            // ---- Legacy native implementations (rollback targets) ----
+            entry<Route.LegacyCharacters> {
+                LegacyCharactersScreen(onBack = { pop() }, onOpen = { push(Route.LegacyCharacter(it)) })
+            }
+            entry<Route.LegacyCharacter> { key -> LegacyCharacterDetailScreen(key.id) { pop() } }
+            entry<Route.LegacyEpisodes> {
+                LegacyEpisodesScreen(onBack = { pop() }, onOpen = { push(Route.LegacyEpisode(it)) })
+            }
+            entry<Route.LegacyEpisode> { key -> LegacyEpisodeDetailScreen(key.id) { pop() } }
+
+            // ---- Native screen opened through a shared-feature callback ----
+            entry<Route.Share> { key -> NativeShareScreen(key.characterId, key.name) { pop() } }
+        },
+    )
 }
