@@ -24,6 +24,9 @@ import com.example.kmp.core.designsystem.KmpTheme
 internal class CharactersFeatureViewModel(val graph: CharactersGraph) : ViewModel() {
     val listStore = graph.listStore()
 
+    /** Internal back stack: lives in the ViewModel so it survives while the host navigates away (e.g. native Share). */
+    val backStack = mutableStateListOf<CharactersScreen>(CharactersScreen.List)
+
     override fun onCleared() {
         graph.dependencies.logger.debug("Characters", "feature scope cleared")
         listStore.close()
@@ -56,7 +59,7 @@ internal fun CharactersRoot(
     DisposableEffect(imageLoader) { onDispose { imageLoader.shutdown() } }
 
     // Internal navigation: a state-driven back stack owned by the feature (ADR-0004).
-    val backStack = remember { mutableStateListOf<CharactersScreen>(CharactersScreen.List) }
+    val backStack = viewModel.backStack
     PlatformBackHandler(enabled = backStack.size > 1) { backStack.removeAt(backStack.lastIndex) }
 
     KmpTheme(dependencies.theme) {

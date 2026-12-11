@@ -20,7 +20,12 @@ class KmpLibraryConventionPlugin : Plugin<Project> {
 
             androidLibraryTarget {
                 namespace = defaultNamespace
-                compileSdk = libs.version("android-compileSdk").toInt()
+                // androidx (Compose BOM 2026.12) requires compileSdk 37.1+
+                compileSdk {
+                    version = release(libs.version("android-compileSdk").toInt()) {
+                        minorApiLevel = libs.version("android-compileSdkMinor").toInt()
+                    }
+                }
                 minSdk = libs.version("android-minSdk").toInt()
                 compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
                 withHostTest { }

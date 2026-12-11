@@ -60,13 +60,19 @@ import com.example.kmp.episodes.presentation.EpisodesUiError
 
 internal class EpisodesFeatureViewModel(val graph: EpisodesGraph) : ViewModel() {
     val listStore = graph.listStore()
+
+    /** Internal back stack: lives in the ViewModel so it survives while the host navigates away. */
+    val backStack = mutableStateListOf<Screen>().apply {
+        val initial = graph.config.initialEpisodeId
+        if (initial > 0) add(Screen.Detail(initial)) else add(Screen.List)
+    }
     override fun onCleared() {
         listStore.close()
         graph.close()
     }
 }
 
-private sealed interface Screen {
+internal sealed interface Screen {
     data object List : Screen
     data class Detail(val id: Int) : Screen
 }
@@ -80,11 +86,7 @@ internal fun EpisodesRoot(
 ) {
     val vm = viewModel { EpisodesFeatureViewModel(EpisodesGraph(config, dependencies)) }
     val event by rememberUpdatedState(onEvent)
-    val backStack = remember {
-        mutableStateListOf<Screen>().apply {
-            if (config.initialEpisodeId > 0) add(Screen.Detail(config.initialEpisodeId)) else add(Screen.List)
-        }
-    }
+    val backStack = vm.backStack
     fun back() = if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) else event(EpisodesFeatureEvent.Close)
     BackHandler(enabled = backStack.size > 1) { back() }
 
